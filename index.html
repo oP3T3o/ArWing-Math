@@ -93,6 +93,7 @@ h2{font-size:15px;margin:14px 0 2px;color:var(--c3);letter-spacing:.06em}
       <div class="row"><button data-act="board">🏆 Leaderboard</button></div>
       <p>Fly into the shape with the <b>right answer</b>. Dodge the wrong ones: they hunt you. Phone: drag to fly, tap SHIELD for 3s of immunity. Desktop: mouse or WASD, Space = shield, P = pause. Controller: left stick or D-pad to fly, A = shield, Start = pause.</p>
       <p id="padhint" style="color:#9dffb0"></p>
+      <p id="offhint" style="color:#9dffb0;font-size:13px"></p>
     </section>
     <section class="scr hide" id="s-story"></section>
     <section class="scr hide" id="s-board"></section>
@@ -386,7 +387,10 @@ function pollPad(){const p=getPad(),hint=document.getElementById('padhint');
 addEventListener('gamepadconnected',()=>{});
 if(firstRun)show('profile');else show('home');
 
-if('serviceWorker' in navigator&&location.protocol.indexOf('http')===0){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
+if('serviceWorker' in navigator&&location.protocol.indexOf('http')===0){addEventListener('load',()=>{const h=document.getElementById('offhint');
+ navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(async()=>{try{const k=await (await caches.open('arwing-math-v2')).keys();h.textContent=k.length>=5?'✓ Ready for offline play':'Saving for offline play... stay online and reopen the app'}catch(e){}})
+ .catch(()=>{h.textContent='Offline mode not available here'})})}
+else{const h=document.getElementById('offhint');if(h)h.textContent='Offline mode needs the hosted web address'}
 </script>
 </body>
 </html>
