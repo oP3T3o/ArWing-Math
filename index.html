@@ -81,6 +81,9 @@ h2{font-size:15px;margin:14px 0 2px;color:var(--c3);letter-spacing:.06em}
         <button data-act="play" data-m="ladder">Ladder<small>Climb the tables 2 to 12. 5 right per rung, a hit drops you down</small></button>
         <button data-act="play" data-m="sprint">Sprint<small>90 seconds. Right answers add time, hits cost 5s</small></button>
         <button data-act="play" data-m="flip">Flip<small>Target number up top, shapes are equations</small></button>
+        <button data-act="play" data-m="add">Addition<small>Sums and missing addends, numbers grow each sector</small></button>
+        <button data-act="play" data-m="sub">Subtraction<small>Differences and missing numbers, getting bigger</small></button>
+        <button data-act="play" data-m="frac">Fractions<small>Equivalent fractions, same-denominator adding, matching</small></button>
         <button data-act="togglecustom">Custom<small>Choose your tables and formats</small></button>
       </div>
       <div class="panel hide" id="custom">
@@ -142,21 +145,48 @@ function load(){try{const r=localStorage.getItem(KEY);if(r)DB=JSON.parse(r)}catc
 function save(){try{localStorage.setItem(KEY,JSON.stringify(DB));canSave=true}catch(e){canSave=false}}
 function newProfile(name,av){const id='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);DB.profiles[id]={id,name:(name||'Pilot').slice(0,14),av:av||'🚀',created:Date.now(),story:{unlocked:1,stars:{},best:{}},runs:[],facts:{}};DB.current=id;save();return id}
 const me=()=>DB.profiles[DB.current];
-function fact(ok){if(!prob||prob.a==null)return;const k=Math.min(prob.a,prob.b)+' × '+Math.max(prob.a,prob.b),F=me().facts,f=F[k]||(F[k]={s:0,m:0});f.s++;if(!ok)f.m++}
+function fact(ok){if(!prob||(prob.a==null&&!prob.key))return;const k=prob.key||Math.min(prob.a,prob.b)+' × '+Math.max(prob.a,prob.b),F=me().facts,f=F[k]||(F[k]={s:0,m:0});f.s++;if(!ok)f.m++}
 function recordRun(x){const p=me(),r=Object.assign({t:Date.now(),mode,score,ok:solved,hit:runHits},x||{});if(mode==='story')r.level=sl;p.runs.push(r);if(p.runs.length>200)p.runs.shift();save();return r}
 load();
-function cfg(){if(mode==='story'){const L=STORY[sl-1];return{tables:L.t,styles:L.s,prog:false,bmax:L.b,rev:L.rev||0}}
+function cfg(){if(mode==='add'||mode==='sub'||mode==='frac')return{tables:ALL,styles:ALL4,prog:true,rev:0}
+ if(mode==='story'){const L=STORY[sl-1];return{tables:L.t,styles:L.s,prog:false,bmax:L.b,rev:L.rev||0}}
  if(mode==='custom')return{tables:sel,styles:fmt.length?fmt:ALL4,prog:false,rev:flipOn?.3:0};
  if(mode==='ladder')return{tables:[rung],styles:ALL4,prog:false,rev:0};
  if(mode==='flip')return{tables:ALL,styles:ALL4,prog:true,rev:1};
  if(mode==='sprint')return{tables:ALL,styles:ALL4,prog:true,rev:.15};
  return{tables:ALL,styles:ALL4,prog:true,rev:.4}}
-function makeProblem(){const c=cfg(),st=pick(c.styles),a=c.prog?ri(2,maxF()):pick(c.tables),b=c.prog?ri(2,maxF()):ri(2,c.bmax||12),P=a*b;
+const gcd=(a,b)=>b?gcd(b,a%b):a;
+function addProb(){const M=Math.min(99,8+level*8),a=ri(2,M),b=ri(2,M),c=a+b;
+ return Math.random()<.5?{text:`${a} + ? = ${c}`,ans:b,key:`${a} + ${b}`,gen:true,spread:Math.max(6,M>>3),near:[b+10,b-10,c-a-1,a]}:{text:`${a} + ${b} = ?`,ans:c,key:`${a} + ${b}`,gen:true,spread:Math.max(6,M>>3),near:[c+10,c-10,a+b+1,c-1,Math.abs(a-b)]}}
+function subProb(){const M=Math.min(99,8+level*8),c=ri(6,M+12),a=ri(2,c-2),b=c-a,k=`${c} − ${a}`,sp=Math.max(6,M>>3),t=Math.random();
+ if(t<.4)return{text:`${c} − ${a} = ?`,ans:b,key:k,gen:true,spread:sp,near:[b+10,b-10,a,c+a>0?c:b+1]};
+ if(t<.7)return{text:`${c} − ? = ${a}`,ans:b,key:k,gen:true,spread:sp,near:[b+10,b-10,a,c]};
+ return{text:`? − ${a} = ${b}`,ans:c,key:k,gen:true,spread:sp,near:[c+10,c-10,Math.abs(a-b),a+b+1]}}
+function fracProb(){const dmax=Math.min(12,3+level),t=Math.random();
+ if(t<.4){const q=ri(2,Math.min(dmax,8)),p0=ri(1,q-1),k=ri(2,Math.max(2,Math.min(6,Math.floor(24/q)))),N=p0*k,D=q*k,v=Math.random();
+  if(v<.4)return{text:`${p0}/${q} = ?/${D}`,ans:N,key:`${p0}/${q} = ?/${D}`,gen:true,spread:6,near:[p0,q,D,N+k]};
+  if(v<.7)return{text:`${p0}/${q} = ${N}/?`,ans:D,key:`${p0}/${q} = ${N}/?`,gen:true,spread:8,near:[N,q,D+k,D-k]};
+  return{text:`${N}/${D} = ?/${q}`,ans:p0,key:`${N}/${D} = ?/${q}`,gen:true,spread:6,near:[N,k,q,p0+1]}}
+ if(t<.7){const d=ri(4,Math.max(4,dmax)),x=ri(1,d-2),y=ri(1,d-1-x);
+  if(Math.random()<.5)return{text:`${x}/${d} + ${y}/${d} = ?/${d}`,ans:x+y,key:`${x}/${d} + ${y}/${d}`,gen:true,spread:6,near:[x*y,d,Math.abs(x-y)]};
+  return{text:`${x+y}/${d} − ${x}/${d} = ?/${d}`,ans:y,key:`${x+y}/${d} − ${x}/${d}`,gen:true,spread:6,near:[x,x+y+x,d]}}
+ let q,pp;do{q=ri(2,Math.max(3,Math.min(dmax,9)));pp=ri(1,q-1)}while(gcd(pp,q)!==1);
+ return{match:true,p:pp,q,text:`Same as ${pp}/${q}`,key:`Same as ${pp}/${q}`,ans:0}}
+function wrongsGen(p){const {ans}=p,s=new Set();[...(p.near||[]),ans+1,ans-1,ans+2,ans-2,ans+3,ans-3,ans+10,ans-10].forEach(v=>{if(v>0&&v!==ans)s.add(v)});
+ let sp=p.spread,t=0;while(s.size<9){const v=ans+ri(-sp,sp);if(v>0&&v!==ans)s.add(v);if(++t>40){sp++;t=0}}
+ return [...s].sort(()=>Math.random()-.5).slice(0,4+Math.min(5,level))}
+function fracMatch(sp){const p=prob,k=ri(2,Math.max(2,Math.min(6,Math.floor(24/p.q)))),good={t:`${p.p*k}/${p.q*k}`};
+ const add=(t,ok,i)=>spawn({v:i,label:t,ok,r:rnd(27,31)},sp);add(good.t,true,0);
+ const seen=new Set([good.t]),n=4+Math.min(5,level);let tries=0,i=1;
+ while(i<=n&&tries++<300){const kk=ri(2,6),d=p.q*kk,cand=pick([[p.p*kk+pick([-1,1]),d],[p.p*kk,d+pick([-1,1])],[p.p+pick([-1,1]),p.q+pick([0,1])],[ri(1,12),ri(2,12)]]),nn=cand[0],dd=cand[1];
+  if(nn<1||dd<2||nn>=dd+3||nn*p.q===p.p*dd)continue;const t=`${nn}/${dd}`;if(seen.has(t))continue;seen.add(t);add(t,false,i++)}}
+function makeProblem(){if(mode==='add')return addProb();if(mode==='sub')return subProb();if(mode==='frac')return fracProb();
+ const c=cfg(),st=pick(c.styles),a=c.prog?ri(2,maxF()):pick(c.tables),b=c.prog?ri(2,maxF()):ri(2,c.bmax||12),P=a*b;
  if(st==='mf')return{text:`${a} × ? = ${P}`,ans:b,a,b,P,style:st};
  if(st==='ms')return{text:`${a} × ${b} = ?`,ans:P,a,b,P,style:st};
  if(st==='df')return{text:`${P} ÷ ? = ${a}`,ans:b,a,b,P,div:true,style:st};
  return{text:`${P} ÷ ${a} = ?`,ans:b,a,b,P,div:true,style:st}}
-function wrongs(p){const {a,b,ans,P}=p,s=new Set(),spread=p.style==='ms'?Math.max(9,a+b):9;
+function wrongs(p){if(p.gen)return wrongsGen(p);const {a,b,ans,P}=p,s=new Set(),spread=p.style==='ms'?Math.max(9,a+b):9;
  const c=p.style==='ms'?[(a+1)*b,(a-1)*b,a*(b+1),a*(b-1),P+a,P-b,P+10,P-10,P+1,P-1]:[ans+1,ans-1,ans+2,ans-2,a,a+b,Math.abs(a-b),ans*2,P,ans+3,ans-3,ans+10];
  c.forEach(v=>{if(v>0&&v!==ans)s.add(v)});
  while(s.size<9){const v=ans+ri(-spread,spread);if(v>0&&v!==ans)s.add(v)}
@@ -182,7 +212,7 @@ function bounceOrbs(){for(let i=0;i<orbs.length;i++){const a=orbs[i];if(a.dead||
  a.x-=nx*ov;a.y-=ny*ov;b.x+=nx*ov;b.y+=ny*ov;
  const rv=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;if(rv<0){const k=rv*1.0;a.vx+=k*nx;a.vy+=k*ny;b.vx-=k*nx;b.vy-=k*ny}
  }}}
-function nextProblem(){orbs.forEach(q=>{if(!q.dead&&q.in)burst(q.x,q.y,q.h,8);q.dead=true});prob=makeProblem();t0=performance.now();const sp=spd();{const c=cfg();if((mode==='flip'||solved>=2)&&Math.random()<c.rev){revProblem(sp);return}}
+function nextProblem(){orbs.forEach(q=>{if(!q.dead&&q.in)burst(q.x,q.y,q.h,8);q.dead=true});prob=makeProblem();t0=performance.now();const sp=spd();if(prob.match){fracMatch(sp);return}{const c=cfg();if((mode==='flip'||solved>=2)&&Math.random()<c.rev){revProblem(sp);return}}
  const add=(v,ok)=>spawn({v,ok,r:rnd(18,22)},sp);
  add(prob.ans,true);wrongs(prob).forEach(v=>add(v,false))}
 function burst(x,y,h,n=26){for(let i=0;i<n;i++){const a=rnd(0,6.28),s=rnd(60,320);parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,l:1,h})}}
@@ -254,7 +284,7 @@ function draw(dt){
   ctx.shadowBlur=0;ctx.fillStyle='#ff2bd6';ctx.beginPath();ctx.moveTo(-4,17);ctx.lineTo(4,17);ctx.lineTo(0,26+rnd(0,8));ctx.fill();ctx.restore()}
  ctx.restore();
  // HUD
- if(state!=='menu'&&prob){ctx.textAlign='center';ctx.shadowColor='#ff2bd6';ctx.shadowBlur=20;ctx.fillStyle='#fff';ctx.font='bold '+Math.min(60,W/9)+'px Trebuchet MS';ctx.fillText(prob.text,W/2,Math.max(54,H*.09)+env());ctx.shadowBlur=0;
+ if(state!=='menu'&&prob){ctx.textAlign='center';ctx.shadowColor='#ff2bd6';ctx.shadowBlur=20;ctx.fillStyle='#fff';{let fs=Math.min(60,W/9);ctx.font='bold '+fs+'px Trebuchet MS';const tw=ctx.measureText(prob.text).width;if(tw>W-24){fs*=(W-24)/tw;ctx.font='bold '+fs+'px Trebuchet MS'}}ctx.fillText(prob.text,W/2,Math.max(54,H*.09)+env());ctx.shadowBlur=0;
   ctx.font='bold 16px Trebuchet MS';ctx.textAlign='left';ctx.fillStyle='#00f0ff';ctx.fillText('SCORE '+score,14,22);ctx.fillStyle='#ffe14a';ctx.fillText('x'+(1+Math.min(9,streak>>1))+'  STREAK '+streak,14,44);
   ctx.textAlign='right';ctx.fillStyle='#ff2bd6';ctx.fillText(mode==='sprint'?'HIT = -5s':'SHIELDS '+'◆'.repeat(Math.max(0,shields)),W-14,22);ctx.fillStyle='#9fb4ff';ctx.fillText('SECTOR '+level,W-14,44);
   ctx.fillStyle=rollT>0?'#00f0ff':rollCD>0?'#667':'#ffe14a';ctx.fillText(rollT>0?'SHIELD '+rollT.toFixed(1)+'s':rollCD>0?'SHIELD '+Math.ceil(rollCD)+'s':'SHIELD READY',W-14,66);
@@ -285,7 +315,7 @@ requestAnimationFrame(loop);
 const customEl=document.getElementById('custom'),fmtsEl=document.getElementById('fmts');
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dstr=t=>new Date(t).toLocaleDateString(undefined,{month:'short',day:'numeric'});
-const MN={random:'Random',ladder:'Ladder',sprint:'Sprint',flip:'Flip',story:'Story',custom:'Custom'};
+const MN={random:'Random',ladder:'Ladder',sprint:'Sprint',flip:'Flip',add:'Addition',sub:'Subtraction',frac:'Fractions',story:'Story',custom:'Custom'};
 let boardMode='random',delArm=false;
 const scr=id=>document.getElementById('s-'+id);
 function show(id){document.querySelectorAll('.scr').forEach(e=>e.classList.toggle('hide',e.id!=='s-'+id));ui.classList.remove('hide');ui.scrollTop=0;
@@ -300,7 +330,7 @@ function renderStory(){const st=me().story,tot=Object.values(st.stars).reduce((a
  STORY.forEach((L,i)=>{const n=i+1,lock=n>st.unlocked;h+='<button class="lv" data-act="storylevel" data-n="'+n+'"'+(lock?' disabled':'')+'><b>'+(lock?'🔒':n)+'</b><span>'+esc(L.name)+'<small>'+esc(L.desc)+' · '+L.goal+' to clear</small></span><i>'+starStr(st.stars[n])+'</i></button>'});
  scr('story').innerHTML=h+'</div><div class="row"><button data-act="home">Back</button></div>'}
 function boardRows(m){const rows=[];for(const p of Object.values(DB.profiles))for(const r of p.runs)if(r.mode===m&&!r.quit&&r.score>0&&!r.fail)rows.push({p,r});rows.sort((a,b)=>b.r.score-a.r.score);return rows}
-function renderBoard(){let h='<h2>LEADERBOARD</h2><div class="tabs">'+['random','ladder','sprint','flip','story'].map(m=>'<button data-act="boardtab" data-m="'+m+'"'+(m===boardMode?' class="on"':'')+'>'+MN[m]+'</button>').join('')+'</div>';
+function renderBoard(){let h='<h2>LEADERBOARD</h2><div class="tabs">'+['random','ladder','sprint','flip','add','sub','frac','story'].map(m=>'<button data-act="boardtab" data-m="'+m+'"'+(m===boardMode?' class="on"':'')+'>'+MN[m]+'</button>').join('')+'</div>';
  if(boardMode==='story'){const rows=Object.values(DB.profiles).map(p=>({p,stars:Object.values(p.story.stars).reduce((a,b)=>a+b,0),lv:Math.max(0,...Object.keys(p.story.stars).map(Number)),pts:Object.values(p.story.best).reduce((a,b)=>a+b,0)})).filter(r=>r.stars>0).sort((a,b)=>b.stars-a.stars||b.pts-a.pts);
   h+=rows.length?'<table><tr><th></th><th>PILOT</th><th>LEVEL</th><th>★</th><th>PTS</th></tr>'+rows.map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(r.p.av+' '+r.p.name)+'</td><td class="n">'+r.lv+'</td><td class="n">'+r.stars+'</td><td class="n">'+r.pts+'</td></tr>').join('')+'</table>':'<p>No story clears yet.</p>'}
  else{const rows=boardRows(boardMode).slice(0,10);h+=rows.length?'<table><tr><th></th><th>PILOT</th><th>SCORE</th><th>DATE</th></tr>'+rows.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(x.p.av+' '+x.p.name)+'</td><td class="n">'+x.r.score+'</td><td class="n">'+dstr(x.r.t)+'</td></tr>').join('')+'</table>':'<p>No scores yet. Go set one!</p>'}
@@ -309,7 +339,7 @@ function renderProfile(){const p=me(),runs=p.runs.filter(r=>!r.quit),ok=p.runs.r
  const best=m=>Math.max(0,...p.runs.filter(r=>r.mode===m&&!r.quit&&!r.fail).map(r=>r.score));
  const tr=Object.entries(p.facts).filter(([k,f])=>f.m>0).sort((a,b)=>b[1].m/b[1].s-a[1].m/a[1].s||b[1].m-a[1].m).slice(0,5);
  let h='<h2>PROFILE</h2><div class="card"><h3>PILOT</h3><div class="row"><input id="nameIn" maxlength="14" value="'+esc(p.name)+'" autocomplete="off"><button data-act="rename">Save name</button></div><div class="row avs">'+['🚀','🛸','👾','🦊','🐸','🐙','🦄','⭐'].map(a=>'<button data-act="avatar" data-av="'+a+'"'+(a===p.av?' class="on"':'')+'>'+a+'</button>').join('')+'</div></div>';
- h+='<div class="card"><h3>STATS</h3>Games played: <b>'+runs.length+'</b> · Accuracy: <b>'+(ok+hit?Math.round(100*ok/(ok+hit)):0)+'%</b><br>Story: <b>'+tot+'/'+STORY.length*3+' ★</b> · Level '+nextLevel()+'<br>Best: Random <b>'+best('random')+'</b> · Ladder <b>'+best('ladder')+'</b> · Sprint <b>'+best('sprint')+'</b> · Flip <b>'+best('flip')+'</b></div>';
+ h+='<div class="card"><h3>STATS</h3>Games played: <b>'+runs.length+'</b> · Accuracy: <b>'+(ok+hit?Math.round(100*ok/(ok+hit)):0)+'%</b><br>Story: <b>'+tot+'/'+STORY.length*3+' ★</b> · Level '+nextLevel()+'<br>Best: '+['random','ladder','sprint','flip','add','sub','frac'].map(m=>MN[m]+' <b>'+best(m)+'</b>').join(' · ')+'</div>';
  h+='<div class="card"><h3>TROUBLE FACTS</h3>'+(tr.length?tr.map(([k,f])=>esc(k)+' — missed '+f.m+' of '+f.s).join('<br>'):'None yet. Nice!')+'</div>';
  h+='<div class="card"><h3>RECENT GAMES</h3>'+(p.runs.length?p.runs.slice(-8).reverse().map(r=>dstr(r.t)+' · '+MN[r.mode]+(r.level?' '+r.level:'')+' · <b>'+r.score+'</b> pts · '+r.ok+'✓ '+r.hit+'✗'+(r.quit?' (quit)':r.fail?' (failed)':'')).join('<br>'):'No games yet.')+'</div>';
  const ids=Object.keys(DB.profiles);
@@ -388,9 +418,8 @@ addEventListener('gamepadconnected',()=>{});
 if(firstRun)show('profile');else show('home');
 
 if('serviceWorker' in navigator&&location.protocol.indexOf('http')===0){addEventListener('load',()=>{const h=document.getElementById('offhint');
- navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(async()=>{try{const k=await (await caches.open('arwing-math-v2')).keys();h.textContent=k.length>=5?'✓ Ready for offline play':'Saving for offline play... stay online and reopen the app'}catch(e){}})
+ navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(async()=>{try{let n=0;for(const k of await caches.keys())n+=(await (await caches.open(k)).keys()).length;h.textContent=n>=5?'✓ Ready for offline play':'Saving for offline play... stay online and reopen the app'}catch(e){}})
  .catch(()=>{h.textContent='Offline mode not available here'})})}
-else{const h=document.getElementById('offhint');if(h)h.textContent='Offline mode needs the hosted web address'}
 </script>
 </body>
 </html>
